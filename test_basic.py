@@ -1,7 +1,9 @@
-from MathmlCoversion import (
+from MathmlConversion import (
     extract_mathml_comment_block,
     repair_merged_tags,
     clean_mathml,
+    build_combined,
+    is_well_formed,
     extract_mathtype_from_eps,
 )
 
@@ -13,6 +15,11 @@ SAMPLE_EPS = (
     "%i>x</mi></math>\n"
     "%MathType@End\n"
 )
+
+
+def make_eps(mathml_lines):
+    body = "".join(f"%{line}\n" for line in mathml_lines)
+    return "%MathType!MathML!Default!\n" + body + "%MathType@End\n"
 
 
 def test_extracts_mathml_even_when_tag_is_broken_across_lines():
@@ -41,3 +48,109 @@ def test_full_file_run_writes_clean_output(tmp_path):
 
     output = tmp_path / "Eqn1.extracted.mathml.xml"
     assert output.read_text(encoding="utf-8") == "<math><mi>x</mi></math>"
+
+
+# --- New tests for the bugs found ---------------------------------------------
+
+def test_valid_closing_mover_tag_is_not_corrupted():
+    xml = "<math><mover accent='true'><mi>x</mi><mo>^</mo></mover></math>"
+    assert repair_merged_tags(xml) == xml
+    assert is_well_formed(build_combined(xml)) is None
+
+
+def test_space_inside_mtext_is_kept():
+    xml = "<math><mi>a</mi><mtext> </mtext><mi>b</mi></math>"
+    assert build_combined(xml) == xml
+
+
+def test_merged_tag_and_attribute_with_longer_tag_name():
+    assert repair_merged_tags("<moveraccent='true'>") == "<mover accent='true'>"
+
+
+def test_output_is_well_formed_for_a_typical_equation():
+    eps = make_eps([
+        "<math display='block'><mrow><mi>x</mi><mo>=</mo>",
+        "<mfrac><mrow><mo>-</mo><mi>b</mi></mrow><mn>2</mn></mfrac></mrow></math>",
+    ])
+    block = extract_mathml_comment_block(eps)
+    assert is_well_formed(build_combined(block)) is None
+
+
+# --- Tests built from real MathType EPS output --------------------------------
+# MathType wraps the comment at ~51 characters (mid-token) and strips every
+# space from the markup, so tags and attributes arrive glued together.
+
+REAL_MTABLE_EPS = (
+    "%MathType!MathML!1!1!+-\n"
+    "%<?xmlversion=\"1.0\"?><!--MathType@Translator@5@5@Ma\n"
+    "%thML2(Clipboard).tdl@MathML2.0(Clipboard)@--><math\n"
+    "%display='block'xmlns='http://www.w3.org/1998/Math/\n"
+    "%MathML'><mrow><mtableequalrows='true'equalcolumns=\n"
+    "%'true'><mtr><mtd><mrow><mi>R</mi><mo>=</mo><mi>S</\n"
+    "%mi><mostretchy='false'>(</mo><mi>x</mi><mi>y</mi><\n"
+    "%mostretchy='false'>)</mo></mrow></mtd></mtr></mtable\n"
+    "%></mrow></math><!--MathType@End@5@5@-->!\n"
+)
+
+REAL_FRACTION_EPS = (
+    "%MathType!MathML!1!1!+-\n"
+    "%<?xmlversion=\"1.0\"?><!--MathType@Translator@5@5@Ma\n"
+    "%thML2(Clipboard).tdl@MathML2.0(Clipboard)@--><math\n"
+    "%xmlns='http://www.w3.org/1998/Math/MathML'><mrow><\n"
+    "%msub><mi>r</mi><mrow><mi>x</mi><mi>y</mi></mrow></\n"
+    "%msub><mo>=</mo><mfrac><mrow><mi>&#x03A3;</mi><mfen\n"
+    "%ced><mrow><mi>x</mi><mi>y</mi></mrow></mfenced></m\n"
+    "%row></mfrac></mrow></math><!--MathType@End@5@5@-->!\n"
+)
+
+
+def test_real_mtable_glued_tag_and_attributes_are_repaired():
+    out = build_combined(extract_mathml_comment_block(REAL_MTABLE_EPS))
+    assert is_well_formed(out) is None
+    assert "<mtable equalrows='true' equalcolumns='true'>" in out
+    assert out.count("<mo stretchy='false'>") == 2
+    assert out.startswith("<math display='block'>")
+
+
+def test_real_equation_wrapped_mid_tag_is_joined_correctly():
+    out = build_combined(extract_mathml_comment_block(REAL_FRACTION_EPS))
+    assert is_well_formed(out) is None
+    assert "<mfenced>" in out and "</mfenced>" in out
+    assert out.startswith("<math>")  # xmlns removed, no stray space
+
+
+def test_glued_attribute_after_quoted_value_gets_a_space():
+    assert repair_merged_tags("<mtableequalrows='true'equalcolumns='true'>") == \
+        "<mtable equalrows='true' equalcolumns='true'>"
+
+
+REAL_MFENCED_EPS = (
+    "%MathType!MathML!1!1!+-\n"
+    "%<?xmlversion=\"1.0\"?><!--MathType@Translator@5@5@Ma\n"
+    "%thML2(Clipboard).tdl@MathML2.0(Clipboard)@--><math\n"
+    "%xmlns='http://www.w3.org/1998/Math/MathML'><mrow><\n"
+    "%mi>x</mi><mfencedclose=\"]\"ope\n"
+    "%n=\"[\"><mi>p</mi></mfenced></mrow></math><!--MathType@End@5@5@-->!\n"
+)
+
+REAL_MOVER_EPS = (
+    "%MathType!MathML!1!1!+-\n"
+    "%<?xmlversion=\"1.0\"?><!--MathType@Translator@5@5@Ma\n"
+    "%thML2(Clipboard).tdl@MathML2.0(Clipboard)@--><math\n"
+    "%xmlns='http://www.w3.org/1998/Math/MathML'><mrow><\n"
+    "%moveraccent='true'><mi>p</\n"
+    "%mi><mo>&#x00AF;</mo></mover></mrow></math><!--MathType@End@5@5@-->!\n"
+)
+
+
+def test_real_mfenced_with_double_quoted_attributes():
+    out = build_combined(extract_mathml_comment_block(REAL_MFENCED_EPS))
+    assert is_well_formed(out) is None
+    assert '<mfenced close="]" open="[">' in out
+
+
+def test_real_mover_glued_to_accent_attribute():
+    out = build_combined(extract_mathml_comment_block(REAL_MOVER_EPS))
+    assert is_well_formed(out) is None
+    assert "<mover accent='true'>" in out
+    assert "</mover>" in out  # closing tag untouched
