@@ -17,10 +17,11 @@ The tool joins the wrapped lines, repairs the glued tags and attributes, strips 
 ## Usage
 
 ```
-python MathmlConversion.py
+python MathmlConversion.py <folder>
+python MathmlConversion.py <folder> --recursive
 ```
 
-Set the folder to process in the `__main__` block at the bottom of the script (`root = Path(...)`), and set `recursive = True` to include subfolders. For a single file:
+Pass the folder that holds the `.eps` files. Add `--recursive` to include subfolders. For a single file:
 
 ```python
 from MathmlConversion import extract_mathtype_from_eps
