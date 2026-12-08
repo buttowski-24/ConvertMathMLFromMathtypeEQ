@@ -1,7 +1,5 @@
 # ConvertMathMLFromMathtypeEQ
 
-# ConvertMathMLFromMathtypeEQ
-
 [![CI](https://github.com/buttowski-24/ConvertMathMLFromMathtypeEQ/actions/workflows/ci.yml/badge.svg)](https://github.com/buttowski-24/ConvertMathMLFromMathtypeEQ/actions/workflows/ci.yml)
 
 A Python tool that pulls MathML out of EPS equation files exported by MathType and saves it as clean, valid XML.
