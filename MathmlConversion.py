@@ -1,3 +1,4 @@
+import argparse
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -170,17 +171,27 @@ def extract_mathtype_from_eps(eps_path: str) -> Tuple[Optional[str], None]:
     return mathml_block, None
 
 
-if __name__ == "__main__":
-    root = Path(r"D:\SathishS\MathType\eps_output")  # <== change folder if needed
+def main(argv=None) -> int:
+    """Convert every EPS file in a folder. Returns a process exit code."""
+    parser = argparse.ArgumentParser(
+        description="Extract clean MathML from MathType EPS files."
+    )
+    parser.add_argument("folder", help="folder containing the .eps files")
+    parser.add_argument(
+        "-r", "--recursive", action="store_true", help="include subfolders"
+    )
+    args = parser.parse_args(argv)
 
-    # Set this to True if you want to include subfolders
-    recursive = False
+    root = Path(args.folder)
+    if not root.is_dir():
+        print(f"❌ Folder not found: {root}")
+        return 2
 
-    eps_files = list(root.rglob("*.eps") if recursive else root.glob("*.eps"))
-
+    pattern = root.rglob("*.eps") if args.recursive else root.glob("*.eps")
+    eps_files = sorted(pattern)
     if not eps_files:
         print("No EPS files found in folder.")
-        raise SystemExit
+        return 1
 
     print(f"Found {len(eps_files)} EPS files. Processing...\n")
 
@@ -198,3 +209,8 @@ if __name__ == "__main__":
     print("\n===== Batch Complete =====")
     print(f"✅ Converted : {success}")
     print(f"❌ No MathML : {failed}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
