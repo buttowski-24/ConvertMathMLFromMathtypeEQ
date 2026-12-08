@@ -1,4 +1,4 @@
-from MathmlCoversion import (
+from MathmlConversion import (
     extract_mathml_comment_block,
     repair_merged_tags,
     clean_mathml,
