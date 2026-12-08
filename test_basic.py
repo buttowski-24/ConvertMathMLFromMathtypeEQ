@@ -5,6 +5,7 @@ from MathmlConversion import (
     build_combined,
     is_well_formed,
     extract_mathtype_from_eps,
+    main,
 )
 
 # A tiny fake EPS: the MathML sits in % comment lines,
@@ -154,3 +155,33 @@ def test_real_mover_glued_to_accent_attribute():
     assert is_well_formed(out) is None
     assert "<mover accent='true'>" in out
     assert "</mover>" in out  # closing tag untouched
+
+
+# --- Command-line behaviour ---------------------------------------------------
+
+def test_cli_converts_folder_and_reports_counts(tmp_path, capsys):
+    (tmp_path / "Eqn1.eps").write_text(SAMPLE_EPS, encoding="latin-1")
+    (tmp_path / "Plain.eps").write_text("%!PS-Adobe\n%no math", encoding="latin-1")
+
+    assert main([str(tmp_path)]) == 0
+
+    assert (tmp_path / "Eqn1.extracted.mathml.xml").exists()
+    out = capsys.readouterr().out
+    assert "Converted : 1" in out
+    assert "No MathML : 1" in out
+
+
+def test_cli_skips_subfolders_unless_recursive(tmp_path):
+    sub = tmp_path / "chapter1"
+    sub.mkdir()
+    (sub / "Eqn1.eps").write_text(SAMPLE_EPS, encoding="latin-1")
+
+    assert main([str(tmp_path)]) == 1  # nothing in the top folder
+    assert not (sub / "Eqn1.extracted.mathml.xml").exists()
+
+    assert main([str(tmp_path), "--recursive"]) == 0
+    assert (sub / "Eqn1.extracted.mathml.xml").exists()
+
+
+def test_cli_reports_missing_folder(tmp_path):
+    assert main([str(tmp_path / "does_not_exist")]) == 2
